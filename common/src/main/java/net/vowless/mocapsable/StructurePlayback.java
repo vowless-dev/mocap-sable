@@ -5,6 +5,7 @@ import dev.ryanhcode.sable.sublevel.SubLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
+import net.mt1006.mocap.api.v1.extension.MocapSetting;
 import net.mt1006.mocap.api.v1.extension.actions.MocapActionContext;
 import org.jetbrains.annotations.Nullable;
 
@@ -15,6 +16,8 @@ import java.util.UUID;
 /** Structures move every tick, also when nothing changes in the recording, so actors have to be moved with them. */
 public class StructurePlayback
 {
+	/** Without it only actors are moved. */
+	static MocapSetting<Boolean> replayStructures;
 	private static final Map<Entity, StructurePose> poses = new HashMap<>();
 	private static final Map<Entity, StructurePosition> positions = new HashMap<>();
 
@@ -35,7 +38,7 @@ public class StructurePlayback
 	{
 		poses.keySet().removeIf(Entity::isRemoved);
 		positions.keySet().removeIf(Entity::isRemoved);
-		poses.forEach((entity, pose) -> pose.apply(entity));
+		if (replayStructures.get()) { poses.forEach((entity, pose) -> pose.apply(entity)); }
 		positions.forEach((entity, position) -> position.apply(entity));
 	}
 

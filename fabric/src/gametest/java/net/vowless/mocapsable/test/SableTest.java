@@ -71,12 +71,15 @@ public class SableTest implements FabricClientGameTest
 			{
 				// it's somewhere else when the playback starts
 				for (int i = 0; i < 10; i++) { hold(world, new Vector3d(start).add(0.0, 4.0, 10.0), 0); ctx.waitTick(); }
+				int startTick = world.getServer().computeOnServer(MinecraftServer::getTickCount);
 				command(ctx, world, "mocap playback start ship");
 				ctx.waitTicks(3);
 				double startDistance = world.getServer().computeOnServer((server) -> sub(server).logicalPose().position().distance(start));
-				check(startDistance < 1.5, "structure should be back at its start, is " + startDistance + " away");
+				int elapsed = world.getServer().computeOnServer(MinecraftServer::getTickCount) - startTick; // it already moves
+				check(startDistance < SPEED * elapsed + 0.5, "structure should be back at its start, is " + startDistance + " away");
 
 				java.util.List<String> offsets = new java.util.ArrayList<>();
+				java.util.List<Double> seenAt = new java.util.ArrayList<>();
 				int samples = 0;
 				double maxDistance = 0.0, clientDistance = 0.0, endDistance = 100.0;
 				for (int i = 0; i < 600; i++) // until the playback is over
@@ -90,6 +93,7 @@ public class SableTest implements FabricClientGameTest
 					endDistance = result[1];
 					double seen = clientDistance(ctx, path);
 					offsets.add(String.format("%.2f", seen));
+					if (i > 5) { seenAt.add(seen); }
 					if (i > 5) { clientDistance = Math.max(clientDistance, seen); }
 					if (i == 40) { ctx.takeScreenshot("ship"); }
 				}
@@ -97,11 +101,41 @@ public class SableTest implements FabricClientGameTest
 				System.out.println("SB: run " + run + ", actor away from its place " + maxDistance + ", for players " + clientDistance + ", structure away from the end " + endDistance);
 				check(samples > 50, "actor should be playing, seen only for " + samples + " ticks");
 				check(maxDistance < 0.3, "actor should stay at its place, was " + maxDistance + " away");
-				check(clientDistance < 0.5, "players should see it there too, was " + clientDistance + " away");
+				// the player gets moved back by a block now and then while recording, clients need 2-3 ticks to catch up with that
+				seenAt.sort(null);
+				double usually = seenAt.get((int)(seenAt.size() * 0.95));
+				check(usually < 0.25 && clientDistance < 1.5, "players should see it there too, was usually up to " + usually + " away, at most " + clientDistance);
 				check(endDistance < 0.5, "structure should move like in the recording, is " + endDistance + " away");
 				command(ctx, world, "mocap playback stop_all");
 				ctx.waitTicks(3);
 			}
+
+			// only the actor is played, the structure is somewhere else and stays there
+			command(ctx, world, "mocap settings addons sable replay_structures false");
+			Vector3d other = new Vector3d(start).add(0.0, 6.0, 15.0);
+			for (int i = 0; i < 10; i++) { hold(world, other, 0); ctx.waitTick(); }
+			command(ctx, world, "mocap playback start ship");
+			double moved = 0.0, away = 0.0;
+			int seen = 0;
+			for (int i = 0; i < 60; i++)
+			{
+				hold(world, other, 0);
+				ctx.waitTick();
+				double[] result = world.getServer().computeOnServer((server) -> actor(server) == null ? null
+						: new double[] {sub(server).logicalPose().position().distance(other), distanceToPath(path, local(server, actor(server).position()))});
+				if (result == null) { break; }
+				seen++;
+				if (seen < 3) { continue; }
+				moved = Math.max(moved, result[0]);
+				away = Math.max(away, result[1]);
+			}
+			System.out.println("SB: without replaying it, moved by " + moved + ", actor away from its place " + away + ", ticks " + seen);
+			check(seen > 20, "actor should be playing");
+			check(moved < 1.0, "it shouldn't be moved, was moved by " + moved);
+			check(away < 0.3, "actor should stay at its place on it, was " + away + " away");
+			command(ctx, world, "mocap playback stop_all");
+			command(ctx, world, "mocap settings addons sable replay_structures true");
+			ctx.waitTicks(3);
 
 			// without the structure actors play where they were recorded
 			world.getServer().runOnServer((server) -> SubLevelContainer.getContainer(player(server).serverLevel())
