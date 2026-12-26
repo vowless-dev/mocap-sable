@@ -18,12 +18,12 @@ public class StructurePlayback
 {
 	/** Without it only actors are moved. */
 	static MocapSetting<Boolean> replayStructures;
-	private static final Map<Entity, StructurePose> poses = new HashMap<>();
+	private static final Map<Entity, PlayedPose> poses = new HashMap<>();
 	private static final Map<Entity, StructurePosition> positions = new HashMap<>();
 
-	static void setPose(Entity entity, @Nullable StructurePose pose)
+	static void setPose(Entity entity, @Nullable StructurePose pose, MocapActionContext ctx)
 	{
-		if (pose != null) { poses.put(entity, pose); }
+		if (pose != null) { poses.put(entity, new PlayedPose(pose, ctx)); }
 		else { poses.remove(entity); }
 	}
 
@@ -38,7 +38,7 @@ public class StructurePlayback
 	{
 		poses.keySet().removeIf(Entity::isRemoved);
 		positions.keySet().removeIf(Entity::isRemoved);
-		if (replayStructures.get()) { poses.forEach((entity, pose) -> pose.apply(entity)); }
+		poses.forEach((entity, played) -> { if (replayStructures.get(played.ctx)) { played.pose.apply(entity); } });
 		positions.forEach((entity, position) -> position.apply(entity));
 	}
 
@@ -53,6 +53,9 @@ public class StructurePlayback
 		SubLevelContainer container = id != null ? SubLevelContainer.getContainer(level) : null;
 		return container != null ? container.getSubLevel(id) : null;
 	}
+
+	/** The setting can be different for each recording, so its context is needed. */
+	private record PlayedPose(StructurePose pose, MocapActionContext ctx) {}
 
 	/** With an offset, rotation or scale the playback is somewhere else than the structure. */
 	static boolean isMoved(MocapActionContext ctx)

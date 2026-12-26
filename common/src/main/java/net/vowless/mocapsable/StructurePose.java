@@ -75,7 +75,7 @@ public class StructurePose implements MocapStateAction
 		if (entity == null || StructurePlayback.isMoved(ctx)) { return Result.IGNORED; }
 
 		// after leaving it the structure moves on its own again
-		StructurePlayback.setPose(entity, structure != null ? this : null);
+		StructurePlayback.setPose(entity, structure != null ? this : null, ctx);
 		return Result.OK;
 	}
 
